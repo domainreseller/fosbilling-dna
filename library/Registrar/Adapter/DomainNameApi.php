@@ -1,7 +1,7 @@
 <?php
 /**
  * @copyright DomainNameApi (https://www.domainnameapi.com)
- * @version 4.0.12
+ * @version 4.0.15
  * @author    Bünyamin AKÇAY <bunyamin@bunyam.in>
  * @license   GPL-3.0
  *
@@ -23,7 +23,7 @@ class Registrar_Adapter_DomainNameApi extends Registrar_AdapterAbstract
         'Password' => null,
     );
 
-    private const MODULE_VERSION = "4.0.12";
+    private const MODULE_VERSION = "4.0.15";
     private const DIR_LOG = "logs";
     private const FILE_LOG = "domainnameapi.log";
 
@@ -164,7 +164,7 @@ class Registrar_Adapter_DomainNameApi extends Registrar_AdapterAbstract
         if (!empty($result) && isset($result[0])) {
             $response = $result[0];
             
-            if($response['Status'] == 'not available') {
+            if($response['Status'] == 'notavailable') {
                 return true;
             }
         }
@@ -263,7 +263,7 @@ class Registrar_Adapter_DomainNameApi extends Registrar_AdapterAbstract
         
         $api = $this->getDna();
         try {
-            $response = $api->Transfer($dom, $epp, $period);
+            $response = $api->Transfer($dom, $epp, $period, [], $this->_trusteeRequired($api, $domain->getTld()));
         }
         catch(Exception $exception) {
             throw new Registrar_Exception($exception->getMessage());
@@ -428,7 +428,8 @@ class Registrar_Adapter_DomainNameApi extends Registrar_AdapterAbstract
                 $nameServers,
                 false, // theft protection lock
                 $privacyProtection,
-                $additionalAttributes
+                $additionalAttributes,
+                $this->_trusteeRequired($api, $domain->getTld())
             );
         }
         catch(Exception $exception) {
@@ -620,6 +621,25 @@ class Registrar_Adapter_DomainNameApi extends Registrar_AdapterAbstract
         }
 
         return $api;
+    }
+
+    /**
+     * Whether the TLD can only be sold with the trustee service (currently .ru and .su). The API
+     * refuses a registration or transfer on these TLDs without it, and refuses a transfer with it
+     * on any other. When the TLD list cannot be read, false is returned and the API decides.
+     */
+    private function _trusteeRequired($api, $tld)
+    {
+        $tld      = strtolower(trim($tld, ' .'));
+        $response = $api->GetTldList(1000);
+
+        foreach ($response['data'] ?? [] as $row) {
+            if (!empty($row['trusteerequired']) && strtolower(trim($row['tld'], ' .')) === $tld) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
